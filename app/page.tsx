@@ -67,6 +67,10 @@ function normalizeNumberSegment(value: string, length: number) {
   return normalized.replace(/\D/g, "").slice(0, length);
 }
 
+function padDateSegment(value: string) {
+  return value.length === 1 ? value.padStart(2, "0") : value;
+}
+
 export default function Home() {
   const [stage, setStage] = useState<Stage>("home");
   const [name, setName] = useState("");
@@ -172,10 +176,13 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [stage]);
 
+  const normalizedBirthMonth = padDateSegment(birthMonth);
+  const normalizedBirthDay = padDateSegment(birthDay);
+
   const birthParts = useMemo(() => {
-    if (birthYear.length !== 4 || birthMonth.length !== 2 || birthDay.length !== 2) return null;
-    return { year: Number(birthYear), month: Number(birthMonth), day: Number(birthDay) };
-  }, [birthDay, birthMonth, birthYear]);
+    if (birthYear.length !== 4 || !birthMonth || !birthDay) return null;
+    return { year: Number(birthYear), month: Number(normalizedBirthMonth), day: Number(normalizedBirthDay) };
+  }, [birthDay, birthMonth, birthYear, normalizedBirthDay, normalizedBirthMonth]);
 
   const birthDate = birthParts
     ? `${birthParts.year}-${String(birthParts.month).padStart(2, "0")}-${String(birthParts.day).padStart(2, "0")}`
@@ -257,6 +264,8 @@ export default function Home() {
       setError("生年月日を正しく入れてください。");
       return;
     }
+    setBirthMonth(normalizedBirthMonth);
+    setBirthDay(normalizedBirthDay);
     try {
       setDestinyData(calculateDestinyData(birthDate));
     } catch {
@@ -328,7 +337,7 @@ export default function Home() {
     try {
       const shareText = formatPastLifeShareText(name, result, window.location.origin);
       await writeClipboard(shareText);
-      setCopyStatus("前世の物語をコピーしました！\nSNSやLINE、メモ帳などに貼り付けて使えます。");
+      setCopyStatus("前世の物語をコピーしました！");
       window.setTimeout(() => setCopyStatus(""), 4200);
     } catch {
       setCopyStatus("コピーできませんでした");
@@ -385,9 +394,9 @@ export default function Home() {
                 <span className="birth-composite" role="group" aria-label="生年月日">
                   <input type="text" name="zense-birth-year" inputMode="numeric" value={birthYear} onChange={(e) => { const value = normalizeNumberSegment(e.target.value, 4); setBirthYear(value); if (value.length === 4) monthInputRef.current?.focus(); }} placeholder="1979" maxLength={4} aria-label="生まれた年" autoComplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" />
                   <b aria-hidden="true">/</b>
-                  <input ref={monthInputRef} type="text" name="zense-birth-month" inputMode="numeric" value={birthMonth} onChange={(e) => { const value = normalizeNumberSegment(e.target.value, 2); setBirthMonth(value); if (value.length === 2) dayInputRef.current?.focus(); }} placeholder="12" maxLength={2} aria-label="生まれた月" autoComplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" />
+                  <input ref={monthInputRef} type="text" name="zense-birth-month" inputMode="numeric" value={birthMonth} onChange={(e) => { const value = normalizeNumberSegment(e.target.value, 2); setBirthMonth(value); if (value.length === 2) dayInputRef.current?.focus(); }} onBlur={() => setBirthMonth((value) => padDateSegment(value))} placeholder="12" maxLength={2} aria-label="生まれた月" autoComplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" />
                   <b aria-hidden="true">/</b>
-                  <input ref={dayInputRef} type="text" name="zense-birth-day" inputMode="numeric" value={birthDay} onChange={(e) => { const value = normalizeNumberSegment(e.target.value, 2); setBirthDay(value); if (value.length === 2) startButtonRef.current?.focus(); }} placeholder="20" maxLength={2} aria-label="生まれた日" autoComplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" />
+                  <input ref={dayInputRef} type="text" name="zense-birth-day" inputMode="numeric" value={birthDay} onChange={(e) => { const value = normalizeNumberSegment(e.target.value, 2); setBirthDay(value); if (value.length === 2) startButtonRef.current?.focus(); }} onBlur={() => setBirthDay((value) => padDateSegment(value))} placeholder="20" maxLength={2} aria-label="生まれた日" autoComplete="off" data-1p-ignore="true" data-lpignore="true" data-form-type="other" />
                 </span>
               </label>
               {error && <p className="form-error" role="alert">{error}</p>}
@@ -467,17 +476,21 @@ export default function Home() {
             <p className="reveal-kicker">THE LITTLE SECRET</p>
             <h2>なんで、ちょっと<br />自分っぽかった？</h2>
             <div className="reveal-copy">
-              <p>この前世ストーリーは、完全なランダムで作っているわけではありません。</p>
-              <p>本番版では、あなたの生年月日から、算命学という東洋の思想・技術を使って「宿命」の情報を読み取り、その特徴を材料に人物像や人生を組み立てます。</p>
+              <p>この前世ストーリーは、実は完全なランダムで作っているわけではありません。</p>
+              <p>あなたの生年月日から、算命学という東洋の思想・技術を使って「宿命」の情報を読み取り、その特徴を材料に人物像や人生を組み立てます。</p>
               <p>もちろん、前世そのものはAIによるフィクション。でも、その材料にはちゃんと「あなたの宿命」が使われます。</p>
             </div>
             <details>
               <summary>算命学ってなに？ <span>→</span></summary>
-              <p>生年月日をもとに、その人が生まれ持った性質や人生の流れを読み解く、古代中国由来の思想体系です。ここでは「当てる」ためではなく、物語の輪郭をつくる材料として使います。</p>
+              <p>生年月日をもとに、その人が生まれ持った性質や人生の流れを読み解く、古代中国由来の思想体系です。</p>
             </details>
             <details>
               <summary>このアプリを作った人 <span>→</span></summary>
-              <p>ここには作者についての紹介文が入ります。なぜ前世メーカーを作ろうと思ったのか、どんなことを考えながらこのアプリを作っているのかなどを、あとから掲載する予定です。</p>
+              <p>
+                <strong>デザイン算命学の人 のけ</strong><br />
+                算命学を学び始めて10年目。最初は自分を知るためにハマり、なんやかんやあって、今では独自の視点で研究中。独自解釈や創作活動などヘンなことやってます 笑。最近は算命学を題材にしたアプリ開発に夢中。<br />
+                <a className="profile-link" href="https://d-sanmeigaku.jimdofree.com/%E8%87%AA%E5%B7%B1%E7%B4%B9%E4%BB%8B/" target="_blank" rel="noreferrer">もっと詳しいプロフィール↗</a>
+              </p>
             </details>
           </section>
 

@@ -161,6 +161,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 4px 
 .reveal-card summary { list-style: none; padding: 24px 0 8px; cursor: pointer; font-size: 19px; font-weight: 900; display: flex; justify-content: space-between; }
 .reveal-card summary::-webkit-details-marker { display: none; }
 .reveal-card details > p { background: white; border: 2px solid; padding: 20px; line-height: 1.8; font-size: 13px; }
+.reveal-card details strong { font-size: 15px; }
+.profile-link { display: inline-block; margin-top: 14px; color: var(--ink); font-weight: 900; text-decoration: none; border-bottom: 2px solid var(--pink); }
+.profile-link:hover { color: var(--pink); }
 .reveal-card details + details { margin-top: 14px; }
 .debug-card { width: min(980px, 100%); margin: 75px auto 0; padding: clamp(28px, 5vw, 55px); background: #171717; color: #f8f8f2; border: 4px solid var(--pink); box-shadow: 10px 10px 0 var(--cyan); position: relative; z-index: 2; }
 .debug-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 1px dashed #777; padding-bottom: 18px; }
