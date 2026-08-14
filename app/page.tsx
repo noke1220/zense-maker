@@ -26,6 +26,7 @@ const LOADING_MESSAGES = [
   "もう少しで見つかりそうです…",
 ];
 
+const LOADING_MESSAGE_INTERVAL = 2200;
 const SAVED_PROFILE_KEY = "zense-maker-profile-v1";
 
 const DEMO_RESULT: PastLifeStory = {
@@ -88,6 +89,49 @@ export default function Home() {
   const monthInputRef = useRef<HTMLInputElement>(null);
   const dayInputRef = useRef<HTMLInputElement>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+
+  function getAudioContext() {
+    const browserWindow = window as typeof window & { webkitAudioContext?: typeof AudioContext };
+    const AudioContextConstructor = window.AudioContext ?? browserWindow.webkitAudioContext;
+    if (!AudioContextConstructor) return null;
+    audioContextRef.current ??= new AudioContextConstructor();
+    return audioContextRef.current;
+  }
+
+  function playTone(frequency: number, start: number, duration: number, type: OscillatorType, volume: number) {
+    const context = getAudioContext();
+    if (!context) return;
+    if (context.state === "suspended") void context.resume();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration + 0.02);
+  }
+
+  function playUiSound(kind: "click" | "hover" | "select") {
+    const context = getAudioContext();
+    if (!context) return;
+    const now = context.currentTime + 0.01;
+    if (kind === "hover") {
+      playTone(520, now, 0.035, "triangle", 0.025);
+      return;
+    }
+    if (kind === "select") {
+      playTone(660, now, 0.055, "sine", 0.04);
+      playTone(980, now + 0.055, 0.075, "sine", 0.035);
+      return;
+    }
+    playTone(760, now, 0.035, "square", 0.035);
+    playTone(420, now + 0.025, 0.04, "square", 0.025);
+  }
 
   useEffect(() => {
     setDebugMode(new URLSearchParams(window.location.search).get("admin") === "password1101");
@@ -157,7 +201,7 @@ export default function Home() {
     setGenerationError("");
     const controller = new AbortController();
     const timers = LOADING_MESSAGES.map((_, index) =>
-      window.setTimeout(() => setLoadingStep(index), index * 1050),
+      window.setTimeout(() => setLoadingStep(index), index * LOADING_MESSAGE_INTERVAL),
     );
 
     async function generate() {
@@ -230,6 +274,7 @@ export default function Home() {
 
   function answer(choice: QuestionOption, choiceIndex: number) {
     if (picked !== null) return;
+    playUiSound("select");
     const currentQuestion = questions[questionIndex];
     const answerData: AnswerData = {
       question_id: currentQuestion.question_id,
@@ -250,6 +295,7 @@ export default function Home() {
   }
 
   function goHome() {
+    playUiSound("click");
     setStage("home");
     setQuestions([]);
     setAnswers([]);
@@ -278,6 +324,7 @@ export default function Home() {
   }
 
   async function copyStory() {
+    playUiSound("click");
     try {
       const shareText = formatPastLifeShareText(name, result, window.location.origin);
       await writeClipboard(shareText);
@@ -289,6 +336,7 @@ export default function Home() {
   }
 
   async function copyFinalPrompt() {
+    playUiSound("click");
     const finalPrompt = generationPackage?.finalPrompt;
     if (!finalPrompt) {
       setDebugCopyStatus("コピーするプロンプトがありません");
@@ -308,11 +356,11 @@ export default function Home() {
       <div className="paper-grain" aria-hidden="true" />
       <header className="site-header">
         <button className="brand" onClick={goHome} aria-label="前世メーカー トップへ">
-          <span className="brand-dot">A</span>
+          <span className="brand-dot">Z</span>
           <span>前世メーカー</span>
         </button>
         <div className="header-note"><span>意味ありげ</span><i>☆</i><span>ほぼフィクション</span></div>
-        <button className="mini-menu" onClick={goHome}>MENU</button>
+        <button className="mini-menu" onClick={goHome}>TOP</button>
       </header>
 
       {stage === "home" && (
@@ -343,7 +391,7 @@ export default function Home() {
                 </span>
               </label>
               {error && <p className="form-error" role="alert">{error}</p>}
-              <button ref={startButtonRef} className="primary-button" type="submit">前世をつくってみる <span>→</span></button>
+              <button ref={startButtonRef} className="primary-button" type="submit" onClick={() => playUiSound("click")}>前世をつくってみる <span>→</span></button>
               <p className="microcopy">かんたん3分 ・ 無料であそべます</p>
             </form>
           </div>
@@ -373,7 +421,7 @@ export default function Home() {
             <h2>{questions[questionIndex].question}</h2>
             <div className="choices">
               {[questions[questionIndex].option_a, questions[questionIndex].option_b].map((choice, index) => (
-                <button key={`${index}-${choice.text}`} className={`${picked === index ? "picked " : ""}${choice.text.length >= 9 ? "long-choice" : ""}`} onClick={() => answer(choice, index)} disabled={picked !== null}>
+                <button key={`${index}-${choice.text}`} className={`${picked === index ? "picked " : ""}${choice.text.length >= 9 ? "long-choice" : ""}`} onPointerEnter={(event) => { if (event.pointerType === "mouse" && picked === null) playUiSound("hover"); }} onClick={() => answer(choice, index)} disabled={picked !== null}>
                   <span className="choice-label">{index === 0 ? "A" : "B"}</span><span className="choice-text">{choice.text}</span><b>→</b>
                 </button>
               ))}
@@ -467,7 +515,7 @@ export default function Home() {
         </section>
       )}
 
-      <footer><span>前世メーカー（仮）</span><span>それっぽく、たのしく。</span></footer>
+      <footer><span>前世メーカー</span><span>それっぽく、たのしく。</span></footer>
     </main>
   );
 }
