@@ -12,6 +12,7 @@ import {
   createPastLifeGenerationInput,
   createPastLifeGenerationPackage,
   formatPastLifeShareText,
+  parsePastLifeGenerationResult,
   type PastLifeStory,
 } from "./past-life-generation";
 import { calculateDestinyData, type DestinyData } from "./sanmei-adapter";
@@ -78,6 +79,8 @@ export default function Home() {
   const [picked, setPicked] = useState<number | null>(null);
   const [loadingStep, setLoadingStep] = useState(0);
   const [error, setError] = useState("");
+  const [generationError, setGenerationError] = useState("");
+  const [result, setResult] = useState<PastLifeStory>(DEMO_RESULT);
   const [debugMode, setDebugMode] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
   const [debugCopyStatus, setDebugCopyStatus] = useState("");
@@ -125,19 +128,6 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [stage]);
 
-  useEffect(() => {
-    if (stage !== "loading") return;
-    setLoadingStep(0);
-    const timers = LOADING_MESSAGES.map((_, index) =>
-      window.setTimeout(() => setLoadingStep(index), index * 1050),
-    );
-    const finish = window.setTimeout(() => setStage("result"), 4400);
-    return () => {
-      timers.forEach(window.clearTimeout);
-      window.clearTimeout(finish);
-    };
-  }, [stage]);
-
   const birthParts = useMemo(() => {
     if (birthYear.length !== 4 || birthMonth.length !== 2 || birthDay.length !== 2) return null;
     return { year: Number(birthYear), month: Number(birthMonth), day: Number(birthDay) };
@@ -160,6 +150,49 @@ export default function Home() {
     if (!destinyData || answers.length !== 10) return null;
     return createPastLifeGenerationPackage(generationInput);
   }, [answers.length, destinyData, generationInput]);
+
+  useEffect(() => {
+    if (stage !== "loading") return;
+    setLoadingStep(0);
+    setGenerationError("");
+    const controller = new AbortController();
+    const timers = LOADING_MESSAGES.map((_, index) =>
+      window.setTimeout(() => setLoadingStep(index), index * 1050),
+    );
+
+    async function generate() {
+      try {
+        if (!generationPackage) throw new Error("生成データを準備できませんでした。");
+        const response = await fetch("/api/generate-past-life", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ finalPrompt: generationPackage.finalPrompt }),
+          signal: controller.signal,
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) {
+          const message = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+            ? payload.error
+            : "AI生成に失敗しました。";
+          throw new Error(message);
+        }
+        const parsedResult = parsePastLifeGenerationResult(
+          payload && typeof payload === "object" && "result" in payload ? payload.result : payload,
+        );
+        setResult(parsedResult);
+        setStage("result");
+      } catch (caught) {
+        if (controller.signal.aborted) return;
+        setGenerationError(caught instanceof Error ? caught.message : "AI生成に失敗しました。");
+      }
+    }
+
+    generate();
+    return () => {
+      controller.abort();
+      timers.forEach(window.clearTimeout);
+    };
+  }, [generationPackage, stage]);
 
   function start(event: FormEvent) {
     event.preventDefault();
@@ -190,6 +223,7 @@ export default function Home() {
     setQuestionIndex(0);
     setAnswers([]);
     setPicked(null);
+    setGenerationError("");
     setError("");
     setStage("quiz");
   }
@@ -220,6 +254,7 @@ export default function Home() {
     setQuestions([]);
     setAnswers([]);
     setQuestionIndex(0);
+    setGenerationError("");
   }
 
   async function writeClipboard(text: string) {
@@ -244,7 +279,7 @@ export default function Home() {
 
   async function copyStory() {
     try {
-      const shareText = formatPastLifeShareText(name, DEMO_RESULT, window.location.origin);
+      const shareText = formatPastLifeShareText(name, result, window.location.origin);
       await writeClipboard(shareText);
       setCopyStatus("前世の物語をコピーしました！\nSNSやLINE、メモ帳などに貼り付けて使えます。");
       window.setTimeout(() => setCopyStatus(""), 4200);
@@ -354,7 +389,8 @@ export default function Home() {
           <p className="loading-label">PAST LIFE SEARCHING</p>
           <h2 key={loadingStep}>{LOADING_MESSAGES[loadingStep]}</h2>
           <div className="loading-dots" aria-hidden="true"><i /><i /><i /><i /></div>
-          <p>AIがすごく深いことを考えている風です。</p>
+          <p>{generationError || "AIがすごく深いことを考えている風です。"}</p>
+          {generationError && <button type="button" className="primary-button" onClick={goHome}>入力へ戻る <span>→</span></button>}
         </section>
       )}
 
@@ -363,13 +399,13 @@ export default function Home() {
           <div className="result-stamp">発見<br /><b>!</b></div>
           <div className="result-heading">
             <p>{name.trim()}さんの前世は——</p>
-            <h1>{DEMO_RESULT.catchphrase}</h1>
-            <div className="result-tags">{DEMO_RESULT.hashtags.map((tag) => <span key={tag}># {tag}</span>)}</div>
+            <h1>{result.catchphrase}</h1>
+            <div className="result-tags">{result.hashtags.map((tag) => <span key={tag}># {tag}</span>)}</div>
           </div>
           <article className="story-card">
-            <div className="story-meta"><span>PAST LIFE / 1784</span><span>{dateLabel}生まれ</span></div>
-            <h2 className="story-title">『{DEMO_RESULT.title}』</h2>
-            {DEMO_RESULT.story.split("\n\n").map((paragraph) => <p key={paragraph.slice(0, 12)}>{paragraph}</p>)}
+            <div className="story-meta"><span>PAST LIFE / AI GENERATED</span><span>{dateLabel}生まれ</span></div>
+            <h2 className="story-title">『{result.title}』</h2>
+            {result.story.split(/\n{2,}/).map((paragraph) => <p key={paragraph.slice(0, 12)}>{paragraph}</p>)}
             <p className="fiction-note">この物語はAIがつくったフィクションです。信じるかどうかは、わりとお任せします。</p>
             <div className="story-actions">
               <button type="button" onClick={copyStory}><span aria-hidden="true">▣</span>前世をコピーしてシェアする</button>
